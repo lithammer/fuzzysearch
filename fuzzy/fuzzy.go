@@ -35,6 +35,92 @@ func match(source, target string, mode matchMode) bool {
 	return mode.matchesPrepared(mode.prepare(source), mode.prepare(target))
 }
 
+// MatchIndices returns a slice of target rune indices that match source sequentially,
+// or nil if no match.
+func MatchIndices(source, target string) []int {
+	return matchIndices(source, target, plain)
+}
+
+// MatchIndicesFold is a case-insensitive version of MatchIndices.
+func MatchIndicesFold(source, target string) []int {
+	return matchIndices(source, target, folded)
+}
+
+// MatchIndicesNormalized is a unicode-normalized version of MatchIndices.
+func MatchIndicesNormalized(source, target string) []int {
+	return matchIndices(source, target, normalized)
+}
+
+// MatchIndicesNormalizedFold is a unicode-normalized and case-insensitive version of MatchIndices.
+func MatchIndicesNormalizedFold(source, target string) []int {
+	return matchIndices(source, target, normalized|folded)
+}
+
+func matchIndices(source, target string, mode matchMode) []int {
+	if source == "" {
+		return []int{}
+	}
+	if target == "" {
+		return nil
+	}
+
+	preparedSource := mode.prepare(source)
+	if preparedSource == "" {
+		return []int{}
+	}
+	preparedTarget := mode.prepare(target)
+	if preparedTarget == "" {
+		return nil
+	}
+
+	indices := make([]int, 0, utf8.RuneCountInString(preparedSource))
+	fold := mode&folded != 0
+	targetRuneIdx := 0
+
+	for _, want := range preparedSource {
+		if fold {
+			want = unicode.ToLower(want)
+		}
+		matched := false
+		for preparedTarget != "" {
+			got, width := utf8.DecodeRuneInString(preparedTarget)
+			preparedTarget = preparedTarget[width:]
+			if got == want || (fold && unicode.ToLower(got) == want) {
+				indices = append(indices, targetRuneIdx)
+				targetRuneIdx++
+				matched = true
+				break
+			}
+			targetRuneIdx++
+		}
+		if !matched {
+			return nil
+		}
+	}
+
+	if mode&normalized != 0 {
+		origRuneCount := utf8.RuneCountInString(target)
+		prepRuneCount := utf8.RuneCountInString(mode.prepare(target))
+		if origRuneCount != prepRuneCount {
+			origIndices := make([]int, 0, prepRuneCount)
+			origRuneIdx := 0
+			for _, r := range target {
+				if !unicode.Is(unicode.Mn, r) {
+					origIndices = append(origIndices, origRuneIdx)
+				}
+				origRuneIdx++
+			}
+			for k, idx := range indices {
+				if idx < len(origIndices) {
+					indices[k] = origIndices[idx]
+				}
+			}
+		}
+	}
+
+	return indices
+}
+
 // Find will return a list of strings in targets that fuzzy matches source.
 func Find(source string, targets []string) []string {
 	return find(source, targets, plain)
