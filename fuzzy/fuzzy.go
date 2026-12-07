@@ -15,16 +15,15 @@ func noopTransformer() transform.Transformer {
 	return nopTransformer{}
 }
 
-func foldTransformer() transform.Transformer {
-	return unicodeFoldTransformer{}
-}
+// The mapper has no stream state, so callers can share it.
+var foldTransformer transform.Transformer = runes.Map(unicode.ToLower)
 
 func normalizeTransformer() transform.Transformer {
 	return transform.Chain(norm.NFD, runes.Remove(runes.In(unicode.Mn)), norm.NFC)
 }
 
 func normalizedFoldTransformer() transform.Transformer {
-	return transform.Chain(normalizeTransformer(), foldTransformer())
+	return transform.Chain(normalizeTransformer(), foldTransformer)
 }
 
 // Match returns true if source matches target using a fuzzy-searching
@@ -38,7 +37,7 @@ func Match(source, target string) bool {
 
 // MatchFold is a case-insensitive version of Match.
 func MatchFold(source, target string) bool {
-	return match(source, target, foldTransformer())
+	return match(source, target, foldTransformer)
 }
 
 // MatchNormalized is a unicode-normalized version of Match.
@@ -93,7 +92,7 @@ func Find(source string, targets []string) []string {
 
 // FindFold is a case-insensitive version of Find.
 func FindFold(source string, targets []string) []string {
-	return find(source, targets, foldTransformer())
+	return find(source, targets, foldTransformer)
 }
 
 // FindNormalized is a unicode-normalized version of Find.
@@ -133,7 +132,7 @@ func RankMatch(source, target string) int {
 
 // RankMatchFold is a case-insensitive version of RankMatch.
 func RankMatchFold(source, target string) int {
-	return rank(source, target, foldTransformer())
+	return rank(source, target, foldTransformer)
 }
 
 // RankMatchNormalized is a unicode-normalized version of RankMatch.
@@ -193,7 +192,7 @@ func RankFind(source string, targets []string) Ranks {
 
 // RankFindFold is a case-insensitive version of RankFind.
 func RankFindFold(source string, targets []string) Ranks {
-	return rankFind(source, targets, foldTransformer())
+	return rankFind(source, targets, foldTransformer)
 }
 
 // RankFindNormalized is a unicode-normalized version of RankFind.
@@ -262,35 +261,6 @@ func stringTransform(s string, t transform.Transformer) (transformed string) {
 	}
 
 	return
-}
-
-type unicodeFoldTransformer struct{ transform.NopResetter }
-
-func (unicodeFoldTransformer) Transform(dst, src []byte, atEOF bool) (nDst, nSrc int, err error) {
-	// Converting src to a string allocates.
-	// In theory, it need not; see https://go.dev/issue/27148.
-	// It is possible to write this loop using utf8.DecodeRune
-	// and thereby avoid allocations, but it is noticeably slower.
-	// So just let's wait for the compiler to get smarter.
-	for _, r := range string(src) {
-		if r == utf8.RuneError {
-			// Go spec for ranging over a string says:
-			// If the iteration encounters an invalid UTF-8 sequence,
-			// the second value will be 0xFFFD, the Unicode replacement character,
-			// and the next iteration will advance a single byte in the string.
-			nSrc++
-		} else {
-			nSrc += utf8.RuneLen(r)
-		}
-		r = unicode.ToLower(r)
-		x := utf8.RuneLen(r)
-		if x > len(dst[nDst:]) {
-			err = transform.ErrShortDst
-			break
-		}
-		nDst += utf8.EncodeRune(dst[nDst:], r)
-	}
-	return nDst, nSrc, err
 }
 
 type nopTransformer struct{ transform.NopResetter }

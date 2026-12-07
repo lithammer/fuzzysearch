@@ -437,6 +437,44 @@ func TestRankMatchTransformedLength(t *testing.T) {
 	}
 }
 
+func TestMatchFoldTransformerBuffers(t *testing.T) {
+	const chunkSize = 128 // Initial source and destination size in transform.String.
+	unchangedPrefix := chunkSize - 1
+	uppercasePrefix := 3*chunkSize - len("É") - 1
+
+	for _, test := range []struct {
+		name           string
+		source, target string
+		wantRank       int
+	}{
+		{"rune split after unchanged prefix", "É", strings.Repeat("a", unchangedPrefix) + "É", unchangedPrefix},
+		{"rune split after lowercase conversion", "éé", strings.Repeat("A", uppercasePrefix) + "ÉÉ", uppercasePrefix},
+		{"lowercase grows past destination", strings.Repeat("ⱥ", 50), strings.Repeat("Ⱥ", 50), 0},
+		{"replacement character", "ab", "\ufffdAB", 1},
+		{"suffix after replacement character is not repeated", "abab", "\ufffdAB", -1},
+		{"replacement character at end", "a", "A\ufffd", 1},
+		{"truncated rune at end", "a", "A\xc3", 1},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			wantMatch := test.wantRank >= 0
+			if got := MatchFold(test.source, test.target); got != wantMatch {
+				t.Errorf("MatchFold(%q, %q) = %t, want %t", test.source, test.target, got, wantMatch)
+			}
+			if got := RankMatchFold(test.source, test.target); got != test.wantRank {
+				t.Errorf("RankMatchFold(%q, %q) = %d, want %d", test.source, test.target, got, test.wantRank)
+			}
+		})
+	}
+}
+
+func TestFoldTransformerInvalidByte(t *testing.T) {
+	dst := make([]byte, 8)
+	nDst, nSrc, err := foldTransformer.Transform(dst, []byte("A\xffB"), false)
+	if got := string(dst[:nDst]); got != "a\ufffdb" || nSrc != 3 || err != nil {
+		t.Errorf("Transform = %q, %d, %v, want %q, 3, nil", got, nSrc, err, "a\ufffdb")
+	}
+}
+
 func TestMatchInvalidUTF8(t *testing.T) {
 	for _, test := range []struct {
 		source, target string
