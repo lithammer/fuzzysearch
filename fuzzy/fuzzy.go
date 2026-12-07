@@ -26,11 +26,8 @@ func normalizedFoldTransformer() transform.Transformer {
 	return transform.Chain(normalizeTransformer(), foldTransformer)
 }
 
-// Match returns true if source matches target using a fuzzy-searching
-// algorithm. Note that it doesn't implement Levenshtein distance (see
-// RankMatch instead), but rather a simplified version where there's no
-// approximation. The method will return true only if each character in the
-// source can be found in the target and occurs after the preceding matches.
+// Match reports whether the runes in source occur in order in target.
+// Match treats each invalid UTF-8 byte as a replacement character (U+FFFD).
 func Match(source, target string) bool {
 	return match(source, target, noopTransformer())
 }
@@ -54,35 +51,6 @@ func match(source, target string, transformer transform.Transformer) bool {
 	sourceT := stringTransform(source, transformer)
 	targetT := stringTransform(target, transformer)
 	return matchTransformed(sourceT, targetT)
-}
-
-func matchTransformed(source, target string) bool {
-	lenDiff := len(target) - len(source)
-
-	if lenDiff < 0 {
-		return false
-	}
-
-	if lenDiff == 0 && source == target {
-		return true
-	}
-
-Outer:
-	for _, r1 := range source {
-		for i, r2 := range target {
-			if r1 == r2 {
-				size := utf8.RuneLen(r2)
-				if r2 == utf8.RuneError {
-					_, size = utf8.DecodeRuneInString(target[i:])
-				}
-				target = target[i+size:]
-				continue Outer
-			}
-		}
-		return false
-	}
-
-	return true
 }
 
 // Find will return a list of strings in targets that fuzzy matches source.
@@ -120,12 +88,8 @@ func find(source string, targets []string, transformer transform.Transformer) []
 	return matches
 }
 
-// RankMatch is similar to Match except it will measure the Levenshtein
-// distance between the source and the target and return its result. If there
-// was no match, it will return -1.
-// Given the requirements of match, RankMatch only needs to perform a subset of
-// the Levenshtein calculation, only deletions need be considered, required
-// additions and substitutions would fail the match test.
+// RankMatch returns the number of runes to remove from target to match source.
+// It returns -1 when [Match] reports a miss.
 func RankMatch(source, target string) int {
 	return rank(source, target, noopTransformer())
 }
@@ -148,40 +112,11 @@ func RankMatchNormalizedFold(source, target string) int {
 func rank(source, target string, transformer transform.Transformer) int {
 	source = stringTransform(source, transformer)
 	target = stringTransform(target, transformer)
-
-	lenDiff := len(target) - len(source)
-
-	if lenDiff < 0 {
+	suffix, skippedRunes := matchSubsequence(source, target)
+	if skippedRunes < 0 {
 		return -1
 	}
-
-	if lenDiff == 0 && source == target {
-		return 0
-	}
-
-	runeDiff := 0
-
-Outer:
-	for _, r1 := range source {
-		for i, r2 := range target {
-			if r1 == r2 {
-				size := utf8.RuneLen(r2)
-				if r2 == utf8.RuneError {
-					_, size = utf8.DecodeRuneInString(target[i:])
-				}
-				target = target[i+size:]
-				continue Outer
-			} else {
-				runeDiff++
-			}
-		}
-		return -1
-	}
-
-	// Count up remaining char
-	runeDiff += utf8.RuneCountInString(target)
-
-	return runeDiff
+	return skippedRunes + utf8.RuneCountInString(suffix)
 }
 
 // RankFind is similar to Find, except it will also rank all matches using
@@ -246,6 +181,34 @@ func (r Ranks) Swap(i, j int) {
 
 func (r Ranks) Less(i, j int) bool {
 	return r[i].Distance < r[j].Distance
+}
+
+func matchTransformed(source, target string) bool {
+	_, skippedRunes := matchSubsequence(source, target)
+	return skippedRunes >= 0
+}
+
+// matchSubsequence returns a skipped rune count of -1 on a miss.
+func matchSubsequence(source, target string) (suffix string, skippedRunes int) {
+	if source == target {
+		return "", 0
+	}
+
+	for _, want := range source {
+		for {
+			if target == "" {
+				return "", -1
+			}
+			got, width := utf8.DecodeRuneInString(target)
+			target = target[width:]
+			if got == want {
+				break
+			}
+			skippedRunes++
+		}
+	}
+
+	return target, skippedRunes
 }
 
 func stringTransform(s string, t transform.Transformer) (transformed string) {

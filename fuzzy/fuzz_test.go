@@ -32,3 +32,34 @@ func FuzzFind(f *testing.F) {
 		}
 	})
 }
+
+func FuzzMatchAndRank(f *testing.F) {
+	f.Add("", "")
+	f.Add("ab", "a界b")
+	f.Add("ba", "ab")
+	f.Add("\xff", "a\ufffd")
+	f.Add("\ufffd", "a\ufffd")
+	f.Add("\ufffd", "\xff")
+
+	f.Fuzz(func(t *testing.T, source, target string) {
+		sourceRunes, targetRunes := []rune(source), []rune(target)
+		matched := 0
+		for _, r := range targetRunes {
+			if matched < len(sourceRunes) && r == sourceRunes[matched] {
+				matched++
+			}
+		}
+
+		wantMatch := matched == len(sourceRunes)
+		wantRank := -1
+		if wantMatch {
+			wantRank = len(targetRunes) - len(sourceRunes)
+		}
+		if got := Match(source, target); got != wantMatch {
+			t.Errorf("Match(%q, %q) = %t, want %t", source, target, got, wantMatch)
+		}
+		if got := RankMatch(source, target); got != wantRank {
+			t.Errorf("RankMatch(%q, %q) = %d, want %d", source, target, got, wantRank)
+		}
+	})
+}
