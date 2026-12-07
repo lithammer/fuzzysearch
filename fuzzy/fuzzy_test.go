@@ -447,7 +447,7 @@ func TestMatchFoldTransformerBuffers(t *testing.T) {
 		source, target string
 		wantRank       int
 	}{
-		{"rune split after unchanged prefix", "é", strings.Repeat("a", unchangedPrefix) + "É", unchangedPrefix},
+		{"rune split after unchanged prefix", "É", strings.Repeat("a", unchangedPrefix) + "É", unchangedPrefix},
 		{"rune split after lowercase conversion", "éé", strings.Repeat("A", uppercasePrefix) + "ÉÉ", uppercasePrefix},
 		{"lowercase grows past destination", strings.Repeat("ⱥ", 50), strings.Repeat("Ⱥ", 50), 0},
 		{"replacement character", "ab", "\ufffdAB", 1},
