@@ -474,3 +474,30 @@ func TestFoldTransformerInvalidByte(t *testing.T) {
 		t.Errorf("Transform = %q, %d, %v, want %q, 3, nil", got, nSrc, err, "a\ufffdb")
 	}
 }
+
+func TestMatchInvalidUTF8(t *testing.T) {
+	for _, test := range []struct {
+		source, target string
+		want           bool
+		rank           int
+	}{
+		{"\xff", "a\xff", true, 1},
+		{"\xffa", "\xffab", true, 1},
+		{"\xff\xff", "a\xffb\xff", true, 2},
+		{"\xffz", "\xffab", false, -1},
+		{"\ufffda", "\ufffdab", true, 1},
+	} {
+		t.Run(fmt.Sprintf("%q/%q", test.source, test.target), func(t *testing.T) {
+			if got := Match(test.source, test.target); got != test.want {
+				t.Errorf("Match = %v, want %v", got, test.want)
+			}
+			if got := RankMatch(test.source, test.target); got != test.rank {
+				t.Errorf("RankMatch = %v, want %v", got, test.rank)
+			}
+			matches := Find(test.source, []string{test.target})
+			if (len(matches) == 1) != test.want {
+				t.Errorf("Find = %q, want matched=%v", matches, test.want)
+			}
+		})
+	}
+}
