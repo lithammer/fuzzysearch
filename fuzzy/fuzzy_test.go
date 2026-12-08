@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -217,26 +218,18 @@ func TestRankMatchNormalizedFold(t *testing.T) {
 	}
 }
 
-func TestRankMatchNormalizedFoldConcurrent(t *testing.T) {
+func TestRankFindNormalizedFoldConcurrent(t *testing.T) {
 	target := strings.Split("Lorem ipsum dolor sit amet, consectetur adipiscing elit", " ")
 	source := "ips"
-	procs := 10
-	iter := 10
-	type empty struct{}
-	done := make(chan empty)
-	for i := 0; i <= procs; i++ {
-		go func() {
-			for range iter {
-				_ = RankFindNormalizedFold(source, target)
+	var workers sync.WaitGroup
+	for range 10 {
+		workers.Go(func() {
+			for range 10 {
+				RankFindNormalizedFold(source, target)
 			}
-			done <- empty{}
-		}()
+		})
 	}
-	cnt := 0
-	for range procs {
-		<-done
-		cnt++
-	}
+	workers.Wait()
 }
 
 func TestRankFind(t *testing.T) {
