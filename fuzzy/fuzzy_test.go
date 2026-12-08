@@ -314,15 +314,13 @@ func TestRankFindNormalizedFold(t *testing.T) {
 }
 
 func TestSortingRanks(t *testing.T) {
-	rs := Ranks{{"a", "b", 1, 0}, {"a", "cc", 2, 1}, {"a", "a", 0, 2}}
-	wanted := Ranks{rs[2], rs[0], rs[1]}
+	rs := Ranks{{"a", "za", 1, 0}, {"a", "aaa", 2, 1}, {"a", "a", 0, 2}, {"a", "aa", 1, 3}}
+	wanted := Ranks{rs[2], rs[0], rs[3], rs[1]}
 
-	sort.Sort(rs)
+	sort.Stable(rs)
 
-	for i := range wanted {
-		if wanted[i] != rs[i] {
-			t.Errorf("expected %+v, got %+v", wanted, rs)
-		}
+	if !slices.Equal(rs, wanted) {
+		t.Errorf("expected %+v, got %+v", wanted, rs)
 	}
 }
 
