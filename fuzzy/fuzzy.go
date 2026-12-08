@@ -93,6 +93,15 @@ func RankMatchNormalizedFold(source, target string) int {
 func rank(source, target string, mode matchMode) int {
 	source = mode.prepare(source)
 	target = mode.prepare(target)
+	if source == target {
+		return 0
+	}
+	if mode.canSearchByte(source) {
+		if strings.IndexByte(target, source[0]) < 0 {
+			return -1
+		}
+		return utf8.RuneCountInString(target) - 1
+	}
 	suffix, skippedRunes := mode.matchPreparedSubsequence(source, target)
 	if skippedRunes < 0 {
 		return -1
@@ -188,12 +197,19 @@ func (mode matchMode) prepare(s string) string {
 }
 
 func normalize(s string) string {
+	if isASCII(s) {
+		return s
+	}
+	return norm.NFC.String(strings.Map(removeMark, norm.NFD.String(s)))
+}
+
+func isASCII(s string) bool {
 	for i := 0; i < len(s); i++ {
 		if s[i] >= utf8.RuneSelf {
-			return norm.NFC.String(strings.Map(removeMark, norm.NFD.String(s)))
+			return false
 		}
 	}
-	return s
+	return true
 }
 
 func removeMark(r rune) rune {
@@ -203,7 +219,17 @@ func removeMark(r rune) rune {
 	return r
 }
 
+func (mode matchMode) canSearchByte(source string) bool {
+	return len(source) == 1 && source[0] < utf8.RuneSelf && mode&folded == 0
+}
+
 func (mode matchMode) matchesPrepared(source, target string) bool {
+	if source == target {
+		return true
+	}
+	if mode.canSearchByte(source) {
+		return strings.IndexByte(target, source[0]) >= 0
+	}
 	_, skipped := mode.matchPreparedSubsequence(source, target)
 	return skipped >= 0
 }
@@ -211,9 +237,6 @@ func (mode matchMode) matchesPrepared(source, target string) bool {
 // On a match, skippedRunes counts the target runes skipped before suffix.
 // On a miss, skippedRunes is -1.
 func (mode matchMode) matchPreparedSubsequence(source, target string) (suffix string, skippedRunes int) {
-	if source == target {
-		return "", 0
-	}
 	if mode&folded != 0 {
 		return matchFoldSubsequence(source, target)
 	}
@@ -244,7 +267,14 @@ func matchFoldSubsequence(source, target string) (suffix string, skippedRunes in
 			}
 			got, width := utf8.DecodeRuneInString(target)
 			target = target[width:]
-			if got == want || unicode.ToLower(got) == want {
+			if got == want {
+				break
+			}
+			if got < utf8.RuneSelf {
+				if 'A' <= got && got <= 'Z' && got+('a'-'A') == want {
+					break
+				}
+			} else if unicode.ToLower(got) == want {
 				break
 			}
 			skippedRunes++
