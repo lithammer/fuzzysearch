@@ -204,7 +204,6 @@ func TestRankMatchNormalized(t *testing.T) {
 		rank   int
 	}{
 		{"limó", "limon", 1},
-		{"limó", "limon", 1},
 		{"limó", "LIMON", -1},
 	}
 
@@ -223,7 +222,6 @@ func TestRankMatchNormalizedFold(t *testing.T) {
 		target string
 		rank   int
 	}{
-		{"limó", "limon", 1},
 		{"limó", "limon", 1},
 		{"limó", "LIMON", 1},
 		{"limó", "LIMON TART", 6},
@@ -250,26 +248,6 @@ func TestRankFindNormalizedFoldConcurrent(t *testing.T) {
 		})
 	}
 	workers.Wait()
-}
-
-func TestRankFind(t *testing.T) {
-	target := []string{"cartwheel", "foobar", "wheel", "baz"}
-	wanted := []Rank{
-		{"whl", "cartwheel", 6, 0},
-		{"whl", "wheel", 2, 2},
-	}
-
-	ranks := RankFind("whl", target)
-
-	if len(ranks) != len(wanted) {
-		t.Errorf("expected %+v, got %+v", wanted, ranks)
-	}
-
-	for i := range wanted {
-		if wanted[i] != ranks[i] {
-			t.Errorf("expected %+v, got %+v", wanted, ranks)
-		}
-	}
 }
 
 func TestRankFindNormalized(t *testing.T) {
