@@ -13,26 +13,22 @@ import (
 // Match reports whether the runes in source occur in order in target.
 // Match treats each invalid UTF-8 byte as a replacement character (U+FFFD).
 func Match(source, target string) bool {
-	return match(source, target, plain)
+	return plain.query(source).matches(target)
 }
 
 // MatchFold is a case-insensitive version of Match.
 func MatchFold(source, target string) bool {
-	return match(source, target, folded)
+	return folded.query(source).matches(target)
 }
 
 // MatchNormalized is a unicode-normalized version of Match.
 func MatchNormalized(source, target string) bool {
-	return match(source, target, normalized)
+	return normalized.query(source).matches(target)
 }
 
 // MatchNormalizedFold is a unicode-normalized and case-insensitive version of Match.
 func MatchNormalizedFold(source, target string) bool {
-	return match(source, target, normalized|folded)
-}
-
-func match(source, target string, mode matchMode) bool {
-	return mode.matchesPrepared(mode.prepare(source), mode.prepare(target))
+	return (normalized | folded).query(source).matches(target)
 }
 
 // Find will return a list of strings in targets that fuzzy matches source.
@@ -56,12 +52,12 @@ func FindNormalizedFold(source string, targets []string) []string {
 }
 
 func find(source string, targets []string, mode matchMode) []string {
-	preparedSource := mode.prepare(source)
+	q := mode.query(source)
 
 	var matches []string
 
 	for _, target := range targets {
-		if mode.matchesPrepared(preparedSource, mode.prepare(target)) {
+		if q.matches(target) {
 			matches = append(matches, target)
 		}
 	}
@@ -72,41 +68,22 @@ func find(source string, targets []string, mode matchMode) []string {
 // RankMatch returns the number of runes to remove from target to match source.
 // It returns -1 when [Match] reports a miss.
 func RankMatch(source, target string) int {
-	return rank(source, target, plain)
+	return plain.query(source).rank(target)
 }
 
 // RankMatchFold is a case-insensitive version of RankMatch.
 func RankMatchFold(source, target string) int {
-	return rank(source, target, folded)
+	return folded.query(source).rank(target)
 }
 
 // RankMatchNormalized is a unicode-normalized version of RankMatch.
 func RankMatchNormalized(source, target string) int {
-	return rank(source, target, normalized)
+	return normalized.query(source).rank(target)
 }
 
 // RankMatchNormalizedFold is a unicode-normalized and case-insensitive version of RankMatch.
 func RankMatchNormalizedFold(source, target string) int {
-	return rank(source, target, normalized|folded)
-}
-
-func rank(source, target string, mode matchMode) int {
-	source = mode.prepare(source)
-	target = mode.prepare(target)
-	if source == target {
-		return 0
-	}
-	if mode.canSearchByte(source) {
-		if strings.IndexByte(target, source[0]) < 0 {
-			return -1
-		}
-		return utf8.RuneCountInString(target) - 1
-	}
-	suffix, skippedRunes := mode.matchPreparedSubsequence(source, target)
-	if skippedRunes < 0 {
-		return -1
-	}
-	return skippedRunes + utf8.RuneCountInString(suffix)
+	return (normalized | folded).query(source).rank(target)
 }
 
 // RankFind returns matching targets in input order. Each match's Distance is
@@ -132,12 +109,12 @@ func RankFindNormalizedFold(source string, targets []string) Ranks {
 }
 
 func rankFind(source string, targets []string, mode matchMode) Ranks {
-	preparedSource := mode.prepare(source)
+	q := mode.query(source)
 
 	var r Ranks
 
 	for index, target := range targets {
-		if mode != plain && !mode.matchesPrepared(preparedSource, mode.prepare(target)) {
+		if mode != plain && !q.matches(target) {
 			continue
 		}
 		// Deletions alone give the exact edit distance for a subsequence.
@@ -189,6 +166,15 @@ const (
 	plain matchMode = 0
 )
 
+type query struct {
+	preparedSource string
+	mode           matchMode
+}
+
+func (mode matchMode) query(source string) query {
+	return query{preparedSource: mode.prepare(source), mode: mode}
+}
+
 func (mode matchMode) prepare(s string) string {
 	if mode&normalized == 0 {
 		return s
@@ -219,35 +205,54 @@ func removeMark(r rune) rune {
 	return r
 }
 
-func (mode matchMode) canSearchByte(source string) bool {
-	return len(source) == 1 && source[0] < utf8.RuneSelf && mode&folded == 0
+func (q query) canSearchByte() bool {
+	return len(q.preparedSource) == 1 && q.preparedSource[0] < utf8.RuneSelf && q.mode&folded == 0
 }
 
-func (mode matchMode) matchesPrepared(source, target string) bool {
-	if source == target {
+func (q query) matches(target string) bool {
+	preparedTarget := q.mode.prepare(target)
+	if q.preparedSource == preparedTarget {
 		return true
 	}
-	if mode.canSearchByte(source) {
-		return strings.IndexByte(target, source[0]) >= 0
+	if q.canSearchByte() {
+		return strings.IndexByte(preparedTarget, q.preparedSource[0]) >= 0
 	}
-	_, skipped := mode.matchPreparedSubsequence(source, target)
+	_, skipped := q.matchPreparedSubsequence(preparedTarget)
 	return skipped >= 0
+}
+
+func (q query) rank(target string) int {
+	preparedTarget := q.mode.prepare(target)
+	if q.preparedSource == preparedTarget {
+		return 0
+	}
+	if q.canSearchByte() {
+		if strings.IndexByte(preparedTarget, q.preparedSource[0]) < 0 {
+			return -1
+		}
+		return utf8.RuneCountInString(preparedTarget) - 1
+	}
+	suffix, skippedRunes := q.matchPreparedSubsequence(preparedTarget)
+	if skippedRunes < 0 {
+		return -1
+	}
+	return skippedRunes + utf8.RuneCountInString(suffix)
 }
 
 // On a match, skippedRunes counts the target runes skipped before suffix.
 // On a miss, skippedRunes is -1.
-func (mode matchMode) matchPreparedSubsequence(source, target string) (suffix string, skippedRunes int) {
-	if mode&folded != 0 {
-		return matchFoldSubsequence(source, target)
+func (q query) matchPreparedSubsequence(preparedTarget string) (suffix string, skippedRunes int) {
+	if q.mode&folded != 0 {
+		return matchFoldSubsequence(q.preparedSource, preparedTarget)
 	}
 
-	for _, want := range source {
+	for _, want := range q.preparedSource {
 		for {
-			if target == "" {
+			if preparedTarget == "" {
 				return "", -1
 			}
-			got, width := utf8.DecodeRuneInString(target)
-			target = target[width:]
+			got, width := utf8.DecodeRuneInString(preparedTarget)
+			preparedTarget = preparedTarget[width:]
 			if got == want {
 				break
 			}
@@ -255,7 +260,7 @@ func (mode matchMode) matchPreparedSubsequence(source, target string) (suffix st
 		}
 	}
 
-	return target, skippedRunes
+	return preparedTarget, skippedRunes
 }
 
 func matchFoldSubsequence(source, target string) (suffix string, skippedRunes int) {
