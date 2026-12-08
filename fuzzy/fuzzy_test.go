@@ -437,19 +437,18 @@ func TestRankMatchTransformedLength(t *testing.T) {
 	}
 }
 
-func TestMatchFoldTransformerBuffers(t *testing.T) {
-	const chunkSize = 128 // Initial source and destination size in transform.String.
-	unchangedPrefix := chunkSize - 1
-	uppercasePrefix := 3*chunkSize - len("É") - 1
+func TestMatchFoldUnicode(t *testing.T) {
+	const unchangedPrefix, uppercasePrefix = 127, 381
 
 	for _, test := range []struct {
 		name           string
 		source, target string
 		wantRank       int
 	}{
-		{"rune split after unchanged prefix", "É", strings.Repeat("a", unchangedPrefix) + "É", unchangedPrefix},
-		{"rune split after lowercase conversion", "éé", strings.Repeat("A", uppercasePrefix) + "ÉÉ", uppercasePrefix},
-		{"lowercase grows past destination", strings.Repeat("ⱥ", 50), strings.Repeat("Ⱥ", 50), 0},
+		{"accent after lowercase prefix", "É", strings.Repeat("a", unchangedPrefix) + "É", unchangedPrefix},
+		{"accent after uppercase prefix", "éé", strings.Repeat("A", uppercasePrefix) + "ÉÉ", uppercasePrefix},
+		{"lowercase rune needs more bytes", strings.Repeat("ⱥ", 50), strings.Repeat("Ⱥ", 50), 0},
+		{"invalid byte between uppercase letters", "a\ufffdb", "A\xffB", 0},
 		{"replacement character", "ab", "\ufffdAB", 1},
 		{"suffix after replacement character is not repeated", "abab", "\ufffdAB", -1},
 		{"replacement character at end", "a", "A\ufffd", 1},
@@ -464,14 +463,6 @@ func TestMatchFoldTransformerBuffers(t *testing.T) {
 				t.Errorf("RankMatchFold(%q, %q) = %d, want %d", test.source, test.target, got, test.wantRank)
 			}
 		})
-	}
-}
-
-func TestFoldTransformerInvalidByte(t *testing.T) {
-	dst := make([]byte, 8)
-	nDst, nSrc, err := foldTransformer.Transform(dst, []byte("A\xffB"), false)
-	if got := string(dst[:nDst]); got != "a\ufffdb" || nSrc != 3 || err != nil {
-		t.Errorf("Transform = %q, %d, %v, want %q, 3, nil", got, nSrc, err, "a\ufffdb")
 	}
 }
 

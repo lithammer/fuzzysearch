@@ -3,84 +3,65 @@
 package fuzzy
 
 import (
+	"strings"
 	"unicode"
 	"unicode/utf8"
 
-	"golang.org/x/text/runes"
-	"golang.org/x/text/transform"
 	"golang.org/x/text/unicode/norm"
 )
-
-func noopTransformer() transform.Transformer {
-	return nopTransformer{}
-}
-
-// The mapper has no stream state, so callers can share it.
-var foldTransformer transform.Transformer = runes.Map(unicode.ToLower)
-
-func normalizeTransformer() transform.Transformer {
-	return transform.Chain(norm.NFD, runes.Remove(runes.In(unicode.Mn)), norm.NFC)
-}
-
-func normalizedFoldTransformer() transform.Transformer {
-	return transform.Chain(normalizeTransformer(), foldTransformer)
-}
 
 // Match reports whether the runes in source occur in order in target.
 // Match treats each invalid UTF-8 byte as a replacement character (U+FFFD).
 func Match(source, target string) bool {
-	return match(source, target, noopTransformer())
+	return match(source, target, plain)
 }
 
 // MatchFold is a case-insensitive version of Match.
 func MatchFold(source, target string) bool {
-	return match(source, target, foldTransformer)
+	return match(source, target, folded)
 }
 
 // MatchNormalized is a unicode-normalized version of Match.
 func MatchNormalized(source, target string) bool {
-	return match(source, target, normalizeTransformer())
+	return match(source, target, normalized)
 }
 
 // MatchNormalizedFold is a unicode-normalized and case-insensitive version of Match.
 func MatchNormalizedFold(source, target string) bool {
-	return match(source, target, normalizedFoldTransformer())
+	return match(source, target, normalized|folded)
 }
 
-func match(source, target string, transformer transform.Transformer) bool {
-	sourceT := stringTransform(source, transformer)
-	targetT := stringTransform(target, transformer)
-	return matchTransformed(sourceT, targetT)
+func match(source, target string, mode matchMode) bool {
+	return mode.matchesPrepared(mode.prepare(source), mode.prepare(target))
 }
 
 // Find will return a list of strings in targets that fuzzy matches source.
 func Find(source string, targets []string) []string {
-	return find(source, targets, noopTransformer())
+	return find(source, targets, plain)
 }
 
 // FindFold is a case-insensitive version of Find.
 func FindFold(source string, targets []string) []string {
-	return find(source, targets, foldTransformer)
+	return find(source, targets, folded)
 }
 
 // FindNormalized is a unicode-normalized version of Find.
 func FindNormalized(source string, targets []string) []string {
-	return find(source, targets, normalizeTransformer())
+	return find(source, targets, normalized)
 }
 
 // FindNormalizedFold is a unicode-normalized and case-insensitive version of Find.
 func FindNormalizedFold(source string, targets []string) []string {
-	return find(source, targets, normalizedFoldTransformer())
+	return find(source, targets, normalized|folded)
 }
 
-func find(source string, targets []string, transformer transform.Transformer) []string {
-	sourceT := stringTransform(source, transformer)
+func find(source string, targets []string, mode matchMode) []string {
+	preparedSource := mode.prepare(source)
 
 	var matches []string
 
 	for _, target := range targets {
-		targetT := stringTransform(target, transformer)
-		if matchTransformed(sourceT, targetT) {
+		if mode.matchesPrepared(preparedSource, mode.prepare(target)) {
 			matches = append(matches, target)
 		}
 	}
@@ -91,66 +72,74 @@ func find(source string, targets []string, transformer transform.Transformer) []
 // RankMatch returns the number of runes to remove from target to match source.
 // It returns -1 when [Match] reports a miss.
 func RankMatch(source, target string) int {
-	return rank(source, target, noopTransformer())
+	return rank(source, target, plain)
 }
 
 // RankMatchFold is a case-insensitive version of RankMatch.
 func RankMatchFold(source, target string) int {
-	return rank(source, target, foldTransformer)
+	return rank(source, target, folded)
 }
 
 // RankMatchNormalized is a unicode-normalized version of RankMatch.
 func RankMatchNormalized(source, target string) int {
-	return rank(source, target, normalizeTransformer())
+	return rank(source, target, normalized)
 }
 
 // RankMatchNormalizedFold is a unicode-normalized and case-insensitive version of RankMatch.
 func RankMatchNormalizedFold(source, target string) int {
-	return rank(source, target, normalizedFoldTransformer())
+	return rank(source, target, normalized|folded)
 }
 
-func rank(source, target string, transformer transform.Transformer) int {
-	source = stringTransform(source, transformer)
-	target = stringTransform(target, transformer)
-	suffix, skippedRunes := matchSubsequence(source, target)
+func rank(source, target string, mode matchMode) int {
+	source = mode.prepare(source)
+	target = mode.prepare(target)
+	suffix, skippedRunes := mode.matchPreparedSubsequence(source, target)
 	if skippedRunes < 0 {
 		return -1
 	}
 	return skippedRunes + utf8.RuneCountInString(suffix)
 }
 
-// RankFind is similar to Find, except it will also rank all matches using
-// Levenshtein distance.
+// RankFind returns matching targets in input order. Each match's Distance is
+// the Levenshtein distance between the original source and target.
+// Folding and normalization affect only which targets match.
 func RankFind(source string, targets []string) Ranks {
-	return rankFind(source, targets, noopTransformer())
+	return rankFind(source, targets, plain)
 }
 
 // RankFindFold is a case-insensitive version of RankFind.
 func RankFindFold(source string, targets []string) Ranks {
-	return rankFind(source, targets, foldTransformer)
+	return rankFind(source, targets, folded)
 }
 
 // RankFindNormalized is a unicode-normalized version of RankFind.
 func RankFindNormalized(source string, targets []string) Ranks {
-	return rankFind(source, targets, normalizeTransformer())
+	return rankFind(source, targets, normalized)
 }
 
 // RankFindNormalizedFold is a unicode-normalized and case-insensitive version of RankFind.
 func RankFindNormalizedFold(source string, targets []string) Ranks {
-	return rankFind(source, targets, normalizedFoldTransformer())
+	return rankFind(source, targets, normalized|folded)
 }
 
-func rankFind(source string, targets []string, transformer transform.Transformer) Ranks {
-	sourceT := stringTransform(source, transformer)
+func rankFind(source string, targets []string, mode matchMode) Ranks {
+	preparedSource := mode.prepare(source)
 
 	var r Ranks
 
 	for index, target := range targets {
-		targetT := stringTransform(target, transformer)
-		if matchTransformed(sourceT, targetT) {
-			distance := LevenshteinDistance(source, target)
-			r = append(r, Rank{source, target, distance, index})
+		if mode != plain && !mode.matchesPrepared(preparedSource, mode.prepare(target)) {
+			continue
 		}
+		// Deletions alone give the exact edit distance for a subsequence.
+		distance := RankMatch(source, target)
+		if distance < 0 {
+			if mode == plain {
+				continue
+			}
+			distance = LevenshteinDistance(source, target)
+		}
+		r = append(r, Rank{source, target, distance, index})
 	}
 	return r
 }
@@ -183,15 +172,50 @@ func (r Ranks) Less(i, j int) bool {
 	return r[i].Distance < r[j].Distance
 }
 
-func matchTransformed(source, target string) bool {
-	_, skippedRunes := matchSubsequence(source, target)
-	return skippedRunes >= 0
+type matchMode uint8
+
+const (
+	folded matchMode = 1 << iota
+	normalized
+	plain matchMode = 0
+)
+
+func (mode matchMode) prepare(s string) string {
+	if mode&normalized == 0 {
+		return s
+	}
+	return normalize(s)
 }
 
-// matchSubsequence returns a skipped rune count of -1 on a miss.
-func matchSubsequence(source, target string) (suffix string, skippedRunes int) {
+func normalize(s string) string {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= utf8.RuneSelf {
+			return norm.NFC.String(strings.Map(removeMark, norm.NFD.String(s)))
+		}
+	}
+	return s
+}
+
+func removeMark(r rune) rune {
+	if unicode.Is(unicode.Mn, r) {
+		return -1
+	}
+	return r
+}
+
+func (mode matchMode) matchesPrepared(source, target string) bool {
+	_, skipped := mode.matchPreparedSubsequence(source, target)
+	return skipped >= 0
+}
+
+// On a match, skippedRunes counts the target runes skipped before suffix.
+// On a miss, skippedRunes is -1.
+func (mode matchMode) matchPreparedSubsequence(source, target string) (suffix string, skippedRunes int) {
 	if source == target {
 		return "", 0
+	}
+	if mode&folded != 0 {
+		return matchFoldSubsequence(source, target)
 	}
 
 	for _, want := range source {
@@ -211,23 +235,20 @@ func matchSubsequence(source, target string) (suffix string, skippedRunes int) {
 	return target, skippedRunes
 }
 
-func stringTransform(s string, t transform.Transformer) (transformed string) {
-	// Fast path for the nop transformer to prevent unnecessary allocations.
-	if _, ok := t.(nopTransformer); ok {
-		return s
+func matchFoldSubsequence(source, target string) (suffix string, skippedRunes int) {
+	for _, want := range source {
+		want = unicode.ToLower(want)
+		for {
+			if target == "" {
+				return "", -1
+			}
+			got, width := utf8.DecodeRuneInString(target)
+			target = target[width:]
+			if got == want || unicode.ToLower(got) == want {
+				break
+			}
+			skippedRunes++
+		}
 	}
-
-	var err error
-	transformed, _, err = transform.String(t, s)
-	if err != nil {
-		transformed = s
-	}
-
-	return
-}
-
-type nopTransformer struct{ transform.NopResetter }
-
-func (nopTransformer) Transform(dst []byte, src []byte, atEOF bool) (int, int, error) {
-	return 0, len(src), nil
+	return target, skippedRunes
 }
