@@ -1,45 +1,59 @@
 package fuzzy
 
-// LevenshteinDistance measures the difference between two strings.
-// The Levenshtein distance between two words is the minimum number of
-// single-character edits (i.e. insertions, deletions or substitutions)
-// required to change one word into the other.
-//
-// This implementation is optimized to use O(min(m,n)) space and is based on the
-// optimized C version found here:
-// http://en.wikibooks.org/wiki/Algorithm_implementation/Strings/Levenshtein_distance#C
-func LevenshteinDistance(s, t string) int {
-	r1, r2 := []rune(s), []rune(t)
-	column := make([]int, 1, 64)
+import "unicode/utf8"
 
-	for y := 1; y <= len(r1); y++ {
-		column = append(column, y)
+// LevenshteinDistance returns the fewest rune insertions, deletions, or
+// substitutions needed to change s into t. Scratch space grows at most
+// linearly with the byte length of the shorter input.
+func LevenshteinDistance(s, t string) int {
+	if s == t {
+		return 0
+	}
+	for len(s) > 0 && len(t) > 0 {
+		a, n := utf8.DecodeRuneInString(s)
+		b, m := utf8.DecodeRuneInString(t)
+		if a != b {
+			break
+		}
+		s, t = s[n:], t[m:]
+	}
+	for len(s) > 0 && len(t) > 0 {
+		a, n := utf8.DecodeLastRuneInString(s)
+		b, m := utf8.DecodeLastRuneInString(t)
+		if a != b {
+			break
+		}
+		s, t = s[:len(s)-n], t[:len(t)-m]
+	}
+	if len(s) == 0 || len(t) == 0 {
+		return utf8.RuneCountInString(s) + utf8.RuneCountInString(t)
 	}
 
-	for x := 1; x <= len(r2); x++ {
-		column[0] = x
+	if len(s) > len(t) {
+		s, t = t, s
+	}
+	runes := []rune(s)
+	column := make([]int, 64)
+	if len(runes) < len(column) {
+		column = column[:len(runes)+1]
+	} else {
+		column = make([]int, len(runes)+1)
+	}
+	for i := range column {
+		column[i] = i
+	}
 
-		for y, lastDiag := 1, x-1; y <= len(r1); y++ {
-			oldDiag := column[y]
+	for _, b := range t {
+		diagonal := column[0]
+		column[0]++
+		for i, a := range runes {
 			cost := 0
-			if r1[y-1] != r2[x-1] {
+			if a != b {
 				cost = 1
 			}
-			column[y] = min(column[y]+1, column[y-1]+1, lastDiag+cost)
-			lastDiag = oldDiag
+			next := min(column[i+1]+1, column[i]+1, diagonal+cost)
+			diagonal, column[i+1] = column[i+1], next
 		}
 	}
-
-	return column[len(r1)]
-}
-
-func min2(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
-}
-
-func min(a, b, c int) int {
-	return min2(min2(a, b), c)
+	return column[len(runes)]
 }
