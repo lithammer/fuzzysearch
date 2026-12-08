@@ -123,14 +123,8 @@ func TestFuzzyFind(t *testing.T) {
 
 	matches := Find("whel", target)
 
-	if len(matches) != len(wanted) {
-		t.Errorf("expected %s, got %s", wanted, matches)
-	}
-
-	for i := range wanted {
-		if wanted[i] != matches[i] {
-			t.Errorf("expected %s, got %s", wanted, matches)
-		}
+	if !slices.Equal(matches, wanted) {
+		t.Errorf("Find = %q, want %q", matches, wanted)
 	}
 }
 
@@ -159,14 +153,8 @@ func TestFuzzyFindNormalized(t *testing.T) {
 
 	matches := FindNormalized("whél", target)
 
-	if len(matches) != len(wanted) {
-		t.Errorf("expected %s, got %s", wanted, matches)
-	}
-
-	for i := range wanted {
-		if wanted[i] != matches[i] {
-			t.Errorf("expected %s, got %s", wanted, matches)
-		}
+	if !slices.Equal(matches, wanted) {
+		t.Errorf("FindNormalized = %q, want %q", matches, wanted)
 	}
 }
 
@@ -176,14 +164,8 @@ func TestFuzzyFindNormalizedFold(t *testing.T) {
 
 	matches := FindNormalizedFold("whél", target)
 
-	if len(matches) != len(wanted) {
-		t.Errorf("expected %s, got %s", wanted, matches)
-	}
-
-	for i := range wanted {
-		if wanted[i] != matches[i] {
-			t.Errorf("expected %s, got %s", wanted, matches)
-		}
+	if !slices.Equal(matches, wanted) {
+		t.Errorf("FindNormalizedFold = %q, want %q", matches, wanted)
 	}
 }
 
@@ -259,14 +241,8 @@ func TestRankFindNormalized(t *testing.T) {
 
 	ranks := RankFindNormalized("limó", target)
 
-	if len(ranks) != len(wanted) {
-		t.Errorf("expected %+v, got %+v", wanted, ranks)
-	}
-
-	for i := range wanted {
-		if wanted[i] != ranks[i] {
-			t.Errorf("expected %+v, got %+v", wanted, ranks)
-		}
+	if !slices.Equal(ranks, wanted) {
+		t.Errorf("RankFindNormalized = %+v, want %+v", ranks, wanted)
 	}
 }
 
@@ -280,14 +256,8 @@ func TestRankFindNormalizedFold(t *testing.T) {
 
 	ranks := RankFindNormalizedFold("limó", target)
 
-	if len(ranks) != len(wanted) {
-		t.Errorf("expected %+v, got %+v", wanted, ranks)
-	}
-
-	for i := range wanted {
-		if wanted[i] != ranks[i] {
-			t.Errorf("expected %+v, got %+v", wanted, ranks)
-		}
+	if !slices.Equal(ranks, wanted) {
+		t.Errorf("RankFindNormalizedFold = %+v, want %+v", ranks, wanted)
 	}
 }
 
