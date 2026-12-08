@@ -2,6 +2,7 @@ package fuzzy
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -130,6 +131,25 @@ func TestFuzzyFind(t *testing.T) {
 		if wanted[i] != matches[i] {
 			t.Errorf("expected %s, got %s", wanted, matches)
 		}
+	}
+}
+
+func TestFindCaseAndAccents(t *testing.T) {
+	const source = "É"
+	targets := []string{"e", "é", "É", "E"}
+	if got, want := Find(source, targets), []string{"É"}; !slices.Equal(got, want) {
+		t.Errorf("Find = %q, want %q", got, want)
+	}
+	if got, want := FindFold(source, targets), []string{"é", "É"}; !slices.Equal(got, want) {
+		t.Errorf("FindFold = %q, want %q", got, want)
+	}
+	wantRanks := Ranks{{source, "É", 0, 2}}
+	if got := RankFind(source, targets); !slices.Equal(got, wantRanks) {
+		t.Errorf("RankFind = %+v, want %+v", got, wantRanks)
+	}
+	wantFoldedRanks := Ranks{{source, "é", 1, 1}, {source, "É", 0, 2}}
+	if got := RankFindFold(source, targets); !slices.Equal(got, wantFoldedRanks) {
+		t.Errorf("RankFindFold = %+v, want %+v", got, wantFoldedRanks)
 	}
 }
 
@@ -439,6 +459,7 @@ func TestMatchFoldUnicode(t *testing.T) {
 		wantRank       int
 	}{
 		{"accent after lowercase prefix", "É", strings.Repeat("a", unchangedPrefix) + "É", unchangedPrefix},
+		{"accent differs", "É", "E", -1},
 		{"accent after uppercase prefix", "éé", strings.Repeat("A", uppercasePrefix) + "ÉÉ", uppercasePrefix},
 		{"lowercase rune needs more bytes", strings.Repeat("ⱥ", 50), strings.Repeat("Ⱥ", 50), 0},
 		{"invalid byte between uppercase letters", "a\ufffdb", "A\xffB", 0},
