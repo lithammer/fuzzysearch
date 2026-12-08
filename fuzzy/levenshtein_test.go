@@ -1,6 +1,9 @@
 package fuzzy
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 var levenshteinDistanceTests = []struct {
 	s, t   string
@@ -18,14 +21,17 @@ var levenshteinDistanceTests = []struct {
 	{"ветер", "ёлочка", 6},
 	{"中国", "中华人民共和国", 5},
 	{"日本", "中华人民共和国", 7},
+	{"abcd", "zabc", 2},
+	{"x" + strings.Repeat("a", 63), strings.Repeat("a", 63) + "y", 2},
+	{"\uFFFDx\uFFFD", "\xffabcde\xff", 5},
 }
 
 func TestLevenshtein(t *testing.T) {
 	for _, test := range levenshteinDistanceTests {
 		distance := LevenshteinDistance(test.s, test.t)
 		if distance != test.wanted {
-			t.Errorf("got distance %d, expected %d for %s in %s",
-				distance, test.wanted, test.s, test.t)
+			t.Errorf("LevenshteinDistance(%q, %q) = %d, want %d",
+				test.s, test.t, distance, test.wanted)
 		}
 	}
 }

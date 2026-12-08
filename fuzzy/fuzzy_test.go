@@ -2,8 +2,10 @@ package fuzzy
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -132,6 +134,25 @@ func TestFuzzyFind(t *testing.T) {
 	}
 }
 
+func TestFindCaseAndAccents(t *testing.T) {
+	const source = "É"
+	targets := []string{"e", "é", "É", "E"}
+	if got, want := Find(source, targets), []string{"É"}; !slices.Equal(got, want) {
+		t.Errorf("Find = %q, want %q", got, want)
+	}
+	if got, want := FindFold(source, targets), []string{"é", "É"}; !slices.Equal(got, want) {
+		t.Errorf("FindFold = %q, want %q", got, want)
+	}
+	wantRanks := Ranks{{source, "É", 0, 2}}
+	if got := RankFind(source, targets); !slices.Equal(got, wantRanks) {
+		t.Errorf("RankFind = %+v, want %+v", got, wantRanks)
+	}
+	wantFoldedRanks := Ranks{{source, "é", 1, 1}, {source, "É", 0, 2}}
+	if got := RankFindFold(source, targets); !slices.Equal(got, wantFoldedRanks) {
+		t.Errorf("RankFindFold = %+v, want %+v", got, wantFoldedRanks)
+	}
+}
+
 func TestFuzzyFindNormalized(t *testing.T) {
 	target := []string{"cartwheel", "foobar", "wheel", "baz", "cartwhéél", "WHEEL"}
 	wanted := []string{"cartwheel", "wheel", "cartwhéél"}
@@ -183,7 +204,6 @@ func TestRankMatchNormalized(t *testing.T) {
 		rank   int
 	}{
 		{"limó", "limon", 1},
-		{"limó", "limon", 1},
 		{"limó", "LIMON", -1},
 	}
 
@@ -203,7 +223,6 @@ func TestRankMatchNormalizedFold(t *testing.T) {
 		rank   int
 	}{
 		{"limó", "limon", 1},
-		{"limó", "limon", 1},
 		{"limó", "LIMON", 1},
 		{"limó", "LIMON TART", 6},
 	}
@@ -217,46 +236,18 @@ func TestRankMatchNormalizedFold(t *testing.T) {
 	}
 }
 
-func TestRankMatchNormalizedFoldConcurrent(t *testing.T) {
+func TestRankFindNormalizedFoldConcurrent(t *testing.T) {
 	target := strings.Split("Lorem ipsum dolor sit amet, consectetur adipiscing elit", " ")
 	source := "ips"
-	procs := 10
-	iter := 10
-	type empty struct{}
-	done := make(chan empty)
-	for i := 0; i <= procs; i++ {
-		go func() {
-			for range iter {
-				_ = RankFindNormalizedFold(source, target)
+	var workers sync.WaitGroup
+	for range 10 {
+		workers.Go(func() {
+			for range 10 {
+				RankFindNormalizedFold(source, target)
 			}
-			done <- empty{}
-		}()
+		})
 	}
-	cnt := 0
-	for range procs {
-		<-done
-		cnt++
-	}
-}
-
-func TestRankFind(t *testing.T) {
-	target := []string{"cartwheel", "foobar", "wheel", "baz"}
-	wanted := []Rank{
-		{"whl", "cartwheel", 6, 0},
-		{"whl", "wheel", 2, 2},
-	}
-
-	ranks := RankFind("whl", target)
-
-	if len(ranks) != len(wanted) {
-		t.Errorf("expected %+v, got %+v", wanted, ranks)
-	}
-
-	for i := range wanted {
-		if wanted[i] != ranks[i] {
-			t.Errorf("expected %+v, got %+v", wanted, ranks)
-		}
-	}
+	workers.Wait()
 }
 
 func TestRankFindNormalized(t *testing.T) {
@@ -301,15 +292,13 @@ func TestRankFindNormalizedFold(t *testing.T) {
 }
 
 func TestSortingRanks(t *testing.T) {
-	rs := Ranks{{"a", "b", 1, 0}, {"a", "cc", 2, 1}, {"a", "a", 0, 2}}
-	wanted := Ranks{rs[2], rs[0], rs[1]}
+	rs := Ranks{{"a", "za", 1, 0}, {"a", "aaa", 2, 1}, {"a", "a", 0, 2}, {"a", "aa", 1, 3}}
+	wanted := Ranks{rs[2], rs[0], rs[3], rs[1]}
 
-	sort.Sort(rs)
+	sort.Stable(rs)
 
-	for i := range wanted {
-		if wanted[i] != rs[i] {
-			t.Errorf("expected %+v, got %+v", wanted, rs)
-		}
+	if !slices.Equal(rs, wanted) {
+		t.Errorf("expected %+v, got %+v", wanted, rs)
 	}
 }
 
@@ -446,6 +435,7 @@ func TestMatchFoldUnicode(t *testing.T) {
 		wantRank       int
 	}{
 		{"accent after lowercase prefix", "É", strings.Repeat("a", unchangedPrefix) + "É", unchangedPrefix},
+		{"accent differs", "É", "E", -1},
 		{"accent after uppercase prefix", "éé", strings.Repeat("A", uppercasePrefix) + "ÉÉ", uppercasePrefix},
 		{"lowercase rune needs more bytes", strings.Repeat("ⱥ", 50), strings.Repeat("Ⱥ", 50), 0},
 		{"invalid byte between uppercase letters", "a\ufffdb", "A\xffB", 0},
