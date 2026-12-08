@@ -1,6 +1,9 @@
 package fuzzy
 
-import "unicode/utf8"
+import (
+	"strings"
+	"unicode/utf8"
+)
 
 // LevenshteinDistance returns the fewest rune insertions, deletions, or
 // substitutions needed to change s into t. Scratch space grows at most
@@ -32,28 +35,49 @@ func LevenshteinDistance(s, t string) int {
 	if len(s) > len(t) {
 		s, t = t, s
 	}
-	runes := []rune(s)
-	column := make([]int, 64)
-	if len(runes) < len(column) {
-		column = column[:len(runes)+1]
-	} else {
-		column = make([]int, len(runes)+1)
+	if isASCII(s) {
+		return editDistance([]byte(s), t)
 	}
-	for i := range column {
-		column[i] = i
+	return editDistance([]rune(s), t)
+}
+
+// Both inputs must be nonempty. A byte source must be ASCII.
+func editDistance[T byte | rune](source []T, target string) int {
+	if len(source) == 1 {
+		// Insert all but one target rune. If none matches, also substitute the source rune.
+		distance := utf8.RuneCountInString(target)
+		if strings.ContainsRune(target, rune(source[0])) {
+			distance--
+		}
+		return distance
 	}
 
-	for _, b := range t {
-		diagonal := column[0]
-		column[0]++
-		for i, a := range runes {
-			cost := 0
-			if a != b {
-				cost = 1
+	row := make([]int, 64)
+	if len(source) <= len(row) {
+		row = row[:len(source)]
+	} else {
+		row = make([]int, len(source))
+	}
+	for i := range row {
+		row[i] = i + 1
+	}
+
+	targetRunes := 0
+	for _, b := range target {
+		// At row entry, row[i] is the distance from source[:i+1] to the prefix before b.
+		diagonal := targetRunes
+		targetRunes++
+		left := targetRunes
+		for i, a := range source {
+			above := row[i]
+			if rune(a) == b {
+				left = diagonal
+			} else {
+				left = min(left, above, diagonal) + 1
 			}
-			next := min(column[i+1]+1, column[i]+1, diagonal+cost)
-			diagonal, column[i+1] = column[i+1], next
+			row[i] = left
+			diagonal = above
 		}
 	}
-	return column[len(runes)]
+	return row[len(row)-1]
 }
