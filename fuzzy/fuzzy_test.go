@@ -248,8 +248,8 @@ func TestRankFindNormalized(t *testing.T) {
 
 func TestRankFindNormalizedFold(t *testing.T) {
 	const source = "όσ"
-	target := []string{"όσα", "οσα", "οξ", "ος", "ός", "ΟΣΑ"}
-	wanted := []Rank{
+	targets := []string{"όσα", "οσα", "οξ", "ος", "ός", "ΟΣΑ"}
+	want := Ranks{
 		{source, "όσα", 1, 0},
 		{source, "οσα", 2, 1},
 		{source, "ος", 2, 3},
@@ -257,10 +257,8 @@ func TestRankFindNormalizedFold(t *testing.T) {
 		{source, "ΟΣΑ", 3, 5},
 	}
 
-	ranks := RankFindNormalizedFold(source, target)
-
-	if !slices.Equal(ranks, wanted) {
-		t.Errorf("RankFindNormalizedFold = %+v, want %+v", ranks, wanted)
+	if got := RankFindNormalizedFold(source, targets); !slices.Equal(got, want) {
+		t.Errorf("RankFindNormalizedFold = %+v, want %+v", got, want)
 	}
 }
 
