@@ -3,6 +3,7 @@
 package fuzzy
 
 import (
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -264,16 +265,15 @@ func (q query) matchPreparedSubsequence(preparedTarget string) (suffix string, s
 }
 
 func matchFoldSubsequence(source, target string) (suffix string, skippedRunes int) {
+	var buf [3]rune
 	for _, want := range source {
 		want = unicode.ToLower(want)
-		if want >= utf8.RuneSelf {
-			for equivalent := unicode.SimpleFold(want); equivalent != want; equivalent = unicode.SimpleFold(equivalent) {
-				if equivalent < utf8.RuneSelf {
-					want = unicode.ToLower(equivalent)
-					break
-				}
-			}
+		// After ToLower, only long s still needs an ASCII equivalent.
+		if want == 'ſ' {
+			want = 's'
 		}
+		// Only nil means unchecked. A rune may have no non-ASCII alternatives.
+		var alternatives []rune
 		for {
 			if target == "" {
 				return "", -1
@@ -287,11 +287,30 @@ func matchFoldSubsequence(source, target string) (suffix string, skippedRunes in
 				if 'A' <= got && got <= 'Z' && got+('a'-'A') == want {
 					break
 				}
-			} else if unicode.ToLower(got) == want || strings.EqualFold(string(got), string(want)) {
-				break
+			} else {
+				if alternatives == nil {
+					alternatives = appendFoldAlternatives(buf[:0], want)
+				}
+				if slices.Contains(alternatives, got) {
+					break
+				}
 			}
 			skippedRunes++
 		}
 	}
 	return target, skippedRunes
+}
+
+// appendFoldAlternatives skips want and ASCII runes because the scan checks them directly.
+func appendFoldAlternatives(dst []rune, want rune) []rune {
+	for r := unicode.SimpleFold(want); r != want; r = unicode.SimpleFold(r) {
+		if r >= utf8.RuneSelf {
+			dst = append(dst, r)
+		}
+	}
+	// ToLower maps İ to i, but SimpleFold keeps them apart.
+	if want == 'i' {
+		dst = append(dst, 'İ')
+	}
+	return dst
 }
