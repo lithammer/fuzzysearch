@@ -266,6 +266,14 @@ func (q query) matchPreparedSubsequence(preparedTarget string) (suffix string, s
 func matchFoldSubsequence(source, target string) (suffix string, skippedRunes int) {
 	for _, want := range source {
 		want = unicode.ToLower(want)
+		if want >= utf8.RuneSelf {
+			for equivalent := unicode.SimpleFold(want); equivalent != want; equivalent = unicode.SimpleFold(equivalent) {
+				if equivalent < utf8.RuneSelf {
+					want = unicode.ToLower(equivalent)
+					break
+				}
+			}
+		}
 		for {
 			if target == "" {
 				return "", -1
@@ -279,7 +287,7 @@ func matchFoldSubsequence(source, target string) (suffix string, skippedRunes in
 				if 'A' <= got && got <= 'Z' && got+('a'-'A') == want {
 					break
 				}
-			} else if unicode.ToLower(got) == want {
+			} else if unicode.ToLower(got) == want || strings.EqualFold(string(got), string(want)) {
 				break
 			}
 			skippedRunes++
