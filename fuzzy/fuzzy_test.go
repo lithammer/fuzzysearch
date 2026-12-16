@@ -408,6 +408,11 @@ func TestMatchFoldUnicode(t *testing.T) {
 		{"accent differs", "É", "E", -1},
 		{"accent after uppercase prefix", "éé", strings.Repeat("A", uppercasePrefix) + "ÉÉ", uppercasePrefix},
 		{"lowercase rune needs more bytes", strings.Repeat("ⱥ", 50), strings.Repeat("Ⱥ", 50), 0},
+		{"Greek final sigma", "ΟΣ", "prefix-ος", 7},
+		{"Greek final sigma in query", "ος", "ΟΣ", 0},
+		{"long s in target", "s", "ſ", 0},
+		{"long s in query", "ſ", "S", 0},
+		{"existing dotted capital I match", "İ", "i", 0},
 		{"invalid byte between uppercase letters", "a\ufffdb", "A\xffB", 0},
 		{"replacement character", "ab", "\ufffdAB", 1},
 		{"suffix after replacement character is not repeated", "abab", "\ufffdAB", -1},
@@ -423,6 +428,14 @@ func TestMatchFoldUnicode(t *testing.T) {
 				t.Errorf("RankMatchFold(%q, %q) = %d, want %d", test.source, test.target, got, test.wantRank)
 			}
 		})
+	}
+}
+
+func TestRankFindNormalizedFoldFinalSigma(t *testing.T) {
+	got := RankFindNormalizedFold("ΟΣ", []string{"ός", "οξ", "οσ"})
+	want := Ranks{{"ΟΣ", "ός", 2, 0}, {"ΟΣ", "οσ", 2, 2}}
+	if !slices.Equal(got, want) {
+		t.Errorf("RankFindNormalizedFold() = %v, want %v", got, want)
 	}
 }
 
