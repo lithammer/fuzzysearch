@@ -272,7 +272,8 @@ func matchFoldSubsequence(source, target string) (suffix string, skippedRunes in
 		if want == 'ſ' {
 			want = 's'
 		}
-		var equivalents []rune
+		// Only nil means unchecked. A rune may have no non-ASCII alternatives.
+		var alternatives []rune
 		for {
 			if target == "" {
 				return "", -1
@@ -287,10 +288,10 @@ func matchFoldSubsequence(source, target string) (suffix string, skippedRunes in
 					break
 				}
 			} else {
-				if equivalents == nil {
-					equivalents = foldEquivalents(buf[:0], want)
+				if alternatives == nil {
+					alternatives = appendFoldAlternatives(buf[:0], want)
 				}
-				if slices.Contains(equivalents, got) {
+				if slices.Contains(alternatives, got) {
 					break
 				}
 			}
@@ -300,9 +301,12 @@ func matchFoldSubsequence(source, target string) (suffix string, skippedRunes in
 	return target, skippedRunes
 }
 
-func foldEquivalents(dst []rune, want rune) []rune {
+// appendFoldAlternatives skips want and ASCII runes because the scan checks them directly.
+func appendFoldAlternatives(dst []rune, want rune) []rune {
 	for r := unicode.SimpleFold(want); r != want; r = unicode.SimpleFold(r) {
-		dst = append(dst, r)
+		if r >= utf8.RuneSelf {
+			dst = append(dst, r)
+		}
 	}
 	// ToLower maps İ to i, but SimpleFold keeps them apart.
 	if want == 'i' {
