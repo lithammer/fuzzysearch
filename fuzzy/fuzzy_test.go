@@ -247,14 +247,17 @@ func TestRankFindNormalized(t *testing.T) {
 }
 
 func TestRankFindNormalizedFold(t *testing.T) {
-	target := []string{"limón", "limon", "lemon", "LIMON"}
+	const source = "όσ"
+	target := []string{"όσα", "οσα", "οξ", "ος", "ός", "ΟΣΑ"}
 	wanted := []Rank{
-		{"limó", "limón", 1, 0},
-		{"limó", "limon", 2, 1},
-		{"limó", "LIMON", 5, 3},
+		{source, "όσα", 1, 0},
+		{source, "οσα", 2, 1},
+		{source, "ος", 2, 3},
+		{source, "ός", 1, 4},
+		{source, "ΟΣΑ", 3, 5},
 	}
 
-	ranks := RankFindNormalizedFold("limó", target)
+	ranks := RankFindNormalizedFold(source, target)
 
 	if !slices.Equal(ranks, wanted) {
 		t.Errorf("RankFindNormalizedFold = %+v, want %+v", ranks, wanted)
@@ -428,14 +431,6 @@ func TestMatchFoldUnicode(t *testing.T) {
 				t.Errorf("RankMatchFold(%q, %q) = %d, want %d", test.source, test.target, got, test.wantRank)
 			}
 		})
-	}
-}
-
-func TestRankFindNormalizedFoldFinalSigma(t *testing.T) {
-	got := RankFindNormalizedFold("ΟΣ", []string{"ός", "οξ", "οσ"})
-	want := Ranks{{"ΟΣ", "ός", 2, 0}, {"ΟΣ", "οσ", 2, 2}}
-	if !slices.Equal(got, want) {
-		t.Errorf("RankFindNormalizedFold() = %v, want %v", got, want)
 	}
 }
 
