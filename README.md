@@ -57,6 +57,15 @@ matches := fuzzy.RankFind("whl", words) // [{whl cartwheel 6 0} {whl wheel 2 2}]
 sort.Sort(matches) // [{whl wheel 2 2} {whl cartwheel 6 0}]
 ```
 
+Use `fuzzy.RankFindFunc` to select targets with your own matching rule. For
+example, an edit-distance threshold can match a mistyped course number:
+
+```go
+matches := fuzzy.RankFindFunc("131", []string{"121", "131", "200"}, func(source, target string) bool {
+	return fuzzy.LevenshteinDistance(source, target) <= 1
+}) // [{131 121 1 0} {131 131 0 1}]
+```
+
 See the [`fuzzy`][4] package documentation for more examples.
 
 ## License

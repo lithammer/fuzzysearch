@@ -109,6 +109,20 @@ func RankFindNormalizedFold(source string, targets []string) Ranks {
 	return rankFind(source, targets, normalized|folded)
 }
 
+// RankFindFunc calls match for each target and returns matching targets in
+// input order. Each match's Distance is the Levenshtein distance between the
+// original source and target. The predicate receives the source and target,
+// in that order.
+func RankFindFunc(source string, targets []string, match func(source, target string) bool) Ranks {
+	var ranks Ranks
+	for index, target := range targets {
+		if match(source, target) {
+			ranks = append(ranks, Rank{source, target, LevenshteinDistance(source, target), index})
+		}
+	}
+	return ranks
+}
+
 func rankFind(source string, targets []string, mode matchMode) Ranks {
 	q := mode.query(source)
 
