@@ -458,3 +458,16 @@ func TestMatchInvalidUTF8(t *testing.T) {
 		})
 	}
 }
+
+func TestMatchASCIIAcrossRunes(t *testing.T) {
+	const target = "café/東京/\xffmain.go"
+	if !Match("cmg", target) || Match("cmm", target) {
+		t.Fatal("expected only cmg to match")
+	}
+}
+
+func BenchmarkMatchPath(b *testing.B) {
+	for b.Loop() {
+		Match("smh", "src/internal/server/middleware/headers.go")
+	}
+}

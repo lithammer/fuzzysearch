@@ -215,8 +215,21 @@ func (q query) matches(target string) bool {
 	if q.preparedSource == preparedTarget {
 		return true
 	}
-	if q.canSearchByte() {
-		return strings.IndexByte(preparedTarget, q.preparedSource[0]) >= 0
+	if q.mode&folded == 0 && isASCII(q.preparedSource) {
+		// ASCII bytes cannot occur inside a multibyte rune. A boolean match
+		// doesn't need to count the runes skipped between hits.
+		for i := 0; i < len(q.preparedSource); i++ {
+			if len(preparedTarget) > 0 && preparedTarget[0] == q.preparedSource[i] {
+				preparedTarget = preparedTarget[1:]
+				continue
+			}
+			j := strings.IndexByte(preparedTarget, q.preparedSource[i])
+			if j < 0 {
+				return false
+			}
+			preparedTarget = preparedTarget[j+1:]
+		}
+		return true
 	}
 	_, skipped := q.matchPreparedSubsequence(preparedTarget)
 	return skipped >= 0
