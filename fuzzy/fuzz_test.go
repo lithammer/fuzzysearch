@@ -37,6 +37,7 @@ func FuzzMatchAndRank(f *testing.F) {
 	f.Add("", "")
 	f.Add("ab", "a界b")
 	f.Add("ba", "ab")
+	f.Add("cmg", "café/東京/\xffmain.go")
 	f.Add("\xff", "a\ufffd")
 	f.Add("\ufffd", "a\ufffd")
 	f.Add("\ufffd", "\xff")

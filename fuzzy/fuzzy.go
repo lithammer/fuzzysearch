@@ -111,6 +111,7 @@ func RankFindNormalizedFold(source string, targets []string) Ranks {
 
 func rankFind(source string, targets []string, mode matchMode) Ranks {
 	q := mode.query(source)
+	plainQuery := plain.query(source)
 
 	var r Ranks
 
@@ -119,7 +120,7 @@ func rankFind(source string, targets []string, mode matchMode) Ranks {
 			continue
 		}
 		// Deletions alone give the exact edit distance for a subsequence.
-		distance := RankMatch(source, target)
+		distance := plainQuery.rank(target)
 		if distance < 0 {
 			if mode == plain {
 				continue
@@ -168,12 +169,18 @@ const (
 )
 
 type query struct {
-	preparedSource string
-	mode           matchMode
+	preparedSource     string
+	mode               matchMode
+	caseSensitiveASCII bool
 }
 
 func (mode matchMode) query(source string) query {
-	return query{preparedSource: mode.prepare(source), mode: mode}
+	prepared := mode.prepare(source)
+	return query{
+		preparedSource:     prepared,
+		mode:               mode,
+		caseSensitiveASCII: mode&folded == 0 && isASCII(prepared),
+	}
 }
 
 func (mode matchMode) prepare(s string) string {
@@ -206,30 +213,13 @@ func removeMark(r rune) rune {
 	return r
 }
 
-func (q query) canSearchByte() bool {
-	return len(q.preparedSource) == 1 && q.preparedSource[0] < utf8.RuneSelf && q.mode&folded == 0
-}
-
 func (q query) matches(target string) bool {
 	preparedTarget := q.mode.prepare(target)
 	if q.preparedSource == preparedTarget {
 		return true
 	}
-	if q.mode&folded == 0 && isASCII(q.preparedSource) {
-		// ASCII bytes cannot occur inside a multibyte rune. A boolean match
-		// doesn't need to count the runes skipped between hits.
-		for i := 0; i < len(q.preparedSource); i++ {
-			if len(preparedTarget) > 0 && preparedTarget[0] == q.preparedSource[i] {
-				preparedTarget = preparedTarget[1:]
-				continue
-			}
-			j := strings.IndexByte(preparedTarget, q.preparedSource[i])
-			if j < 0 {
-				return false
-			}
-			preparedTarget = preparedTarget[j+1:]
-		}
-		return true
+	if q.caseSensitiveASCII {
+		return containsASCIISubsequence(q.preparedSource, preparedTarget)
 	}
 	_, skipped := q.matchPreparedSubsequence(preparedTarget)
 	return skipped >= 0
@@ -240,17 +230,35 @@ func (q query) rank(target string) int {
 	if q.preparedSource == preparedTarget {
 		return 0
 	}
-	if q.canSearchByte() {
-		if strings.IndexByte(preparedTarget, q.preparedSource[0]) < 0 {
+	if q.caseSensitiveASCII {
+		if !containsASCIISubsequence(q.preparedSource, preparedTarget) {
 			return -1
 		}
-		return utf8.RuneCountInString(preparedTarget) - 1
+		return utf8.RuneCountInString(preparedTarget) - len(q.preparedSource)
 	}
 	suffix, skippedRunes := q.matchPreparedSubsequence(preparedTarget)
 	if skippedRunes < 0 {
 		return -1
 	}
 	return skippedRunes + utf8.RuneCountInString(suffix)
+}
+
+// An ASCII byte always decodes as a rune of its own, even beside invalid UTF-8,
+// so only source must be ASCII.
+func containsASCIISubsequence(source, target string) bool {
+	for i := 0; i < len(source); i++ {
+		// Skip the IndexByte call when matches are adjacent.
+		if len(target) > 0 && target[0] == source[i] {
+			target = target[1:]
+			continue
+		}
+		j := strings.IndexByte(target, source[i])
+		if j < 0 {
+			return false
+		}
+		target = target[j+1:]
+	}
+	return true
 }
 
 // On a match, skippedRunes counts the target runes skipped before suffix.
