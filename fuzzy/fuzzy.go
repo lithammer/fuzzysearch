@@ -221,7 +221,10 @@ func (q query) matches(target string) bool {
 	if q.caseSensitiveASCII {
 		return containsASCIISubsequence(q.preparedSource, preparedTarget)
 	}
-	_, skipped := q.matchPreparedSubsequence(preparedTarget)
+	if q.mode&folded == 0 {
+		return containsSubsequence(q.preparedSource, preparedTarget)
+	}
+	_, skipped := matchFoldSubsequence(q.preparedSource, preparedTarget)
 	return skipped >= 0
 }
 
@@ -257,6 +260,24 @@ func containsASCIISubsequence(source, target string) bool {
 			return false
 		}
 		target = target[j+1:]
+	}
+	return true
+}
+
+func containsSubsequence(source, target string) bool {
+	for _, want := range source {
+		// Skip the IndexRune call when matches are adjacent.
+		// An empty target decodes as U+FFFD with width 0.
+		got, width := utf8.DecodeRuneInString(target)
+		if got != want || width == 0 {
+			i := strings.IndexRune(target, want)
+			if i < 0 {
+				return false
+			}
+			target = target[i:]
+			_, width = utf8.DecodeRuneInString(target)
+		}
+		target = target[width:]
 	}
 	return true
 }
