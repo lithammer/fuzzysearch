@@ -233,12 +233,6 @@ func (q query) rank(target string) int {
 	if q.preparedSource == preparedTarget {
 		return 0
 	}
-	if q.caseSensitiveASCII {
-		if !containsASCIISubsequence(q.preparedSource, preparedTarget) {
-			return -1
-		}
-		return utf8.RuneCountInString(preparedTarget) - len(q.preparedSource)
-	}
 	suffix, skippedRunes := q.matchPreparedSubsequence(preparedTarget)
 	if skippedRunes < 0 {
 		return -1
