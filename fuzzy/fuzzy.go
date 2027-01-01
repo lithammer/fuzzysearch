@@ -250,9 +250,13 @@ func (q query) rank(target string) int {
 // so only source must be ASCII.
 func containsASCIISubsequence(source, target string) bool {
 	for i := 0; i < len(source); i++ {
-		// Skip the IndexByte call when matches are adjacent.
+		// An IndexByte call costs more than checking the next two bytes.
 		if len(target) > 0 && target[0] == source[i] {
 			target = target[1:]
+			continue
+		}
+		if len(target) > 1 && target[1] == source[i] {
+			target = target[2:]
 			continue
 		}
 		j := strings.IndexByte(target, source[i])
