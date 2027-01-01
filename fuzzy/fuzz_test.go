@@ -37,9 +37,13 @@ func FuzzMatchAndRank(f *testing.F) {
 	f.Add("", "")
 	f.Add("ab", "a界b")
 	f.Add("ba", "ab")
+	f.Add("bb", "ab")
+	f.Add("cmg", "café/東京/\xffmain.go")
+	f.Add("яя", "я")
 	f.Add("\xff", "a\ufffd")
 	f.Add("\ufffd", "a\ufffd")
 	f.Add("\ufffd", "\xff")
+	f.Add("\ufffd", "")
 
 	f.Fuzz(func(t *testing.T, source, target string) {
 		sourceRunes, targetRunes := []rune(source), []rune(target)
