@@ -55,6 +55,21 @@ var fuzzyTests = []fuzzyTest{
 	{"Ⱦ", "", false, -1},                     // uppercase and lowercase runes have different UTF-8 encoding lengths
 }
 
+func TestMatchDifferentByteLengths(t *testing.T) {
+	if Match("abcd", "abc") {
+		t.Error("matched a shorter ASCII target")
+	}
+	if !Match("\ufffd", "\xff") {
+		t.Error("invalid byte should match U+FFFD")
+	}
+	if !MatchNormalized("é", "e") {
+		t.Error("expected match after normalization")
+	}
+	if !MatchFold("ſ", "s") {
+		t.Error("expected a folded match")
+	}
+}
+
 func TestFuzzyMatch(t *testing.T) {
 	for _, val := range fuzzyTests {
 		match := Match(val.source, val.target)
@@ -333,6 +348,25 @@ func benchmarkFindFold(b *testing.B, ft fuzzyTest) {
 	}
 }
 
+func BenchmarkShortTargets(b *testing.B) {
+	// A long query and shorter candidates with a shared prefix.
+	source := strings.Repeat("a", 128)
+	targets := make([]string, 128)
+	for i := range targets {
+		targets[i] = source[:i]
+	}
+	b.Run("Find", func(b *testing.B) {
+		for b.Loop() {
+			Find(source, targets)
+		}
+	})
+	b.Run("RankFind", func(b *testing.B) {
+		for b.Loop() {
+			RankFind(source, targets)
+		}
+	})
+}
+
 func BenchmarkRankMatch(b *testing.B) {
 	ft := fuzzyTests[2]
 	for b.Loop() {
@@ -381,6 +415,9 @@ func TestRankMatchTransformedLength(t *testing.T) {
 		source, target string
 		want           int
 	}{
+		{"longer ASCII source", RankMatch, "abcd", "abc", -1},
+		{"one invalid byte matches replacement", RankMatch, "\ufffd", "\xff", 0},
+		{"shorter folded target", RankMatchFold, "ſ", "s", 0},
 		{"normalized equal", RankMatchNormalized, "é", "e", 0},
 		{"normalized subsequence", RankMatchNormalized, "éé", "eze", 1},
 		{"normalized combining", RankMatchNormalized, "e\u0301", "e", 0},
