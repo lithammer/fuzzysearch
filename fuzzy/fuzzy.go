@@ -219,7 +219,7 @@ func (q query) matches(target string) bool {
 		return true
 	}
 	if q.caseSensitiveASCII {
-		return containsASCIISubsequence(q.preparedSource, preparedTarget)
+		return len(q.preparedSource) <= len(preparedTarget) && containsASCIISubsequence(q.preparedSource, preparedTarget)
 	}
 	if q.mode&folded == 0 {
 		return containsSubsequence(q.preparedSource, preparedTarget)
@@ -232,6 +232,11 @@ func (q query) rank(target string) int {
 	preparedTarget := q.mode.prepare(target)
 	if q.preparedSource == preparedTarget {
 		return 0
+	}
+	// An ASCII source needs at least one target byte per rune. This is
+	// not true in general: a single invalid byte can match U+FFFD.
+	if q.caseSensitiveASCII && len(q.preparedSource) > len(preparedTarget) {
+		return -1
 	}
 	suffix, skippedRunes := q.matchPreparedSubsequence(preparedTarget)
 	if skippedRunes < 0 {
